@@ -107,6 +107,7 @@ button {
 button:hover { background: #eef3f5; }
 
 button:focus-visible,
+select:focus-visible,
 textarea:focus-visible {
   outline: 3px solid rgba(78, 113, 136, .24);
   outline-offset: 2px;

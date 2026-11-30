@@ -2,6 +2,7 @@
 // 데이터는 chrome.storage.local.lastLookupView 에서 읽고, 변경되면 라이브로 다시 렌더.
 const $ = (id) => document.getElementById(id);
 let viewerPatients = [];
+let reportFormat = "legacy";
 
 function formatOtherItems(items) {
   return (items || [])
@@ -46,6 +47,37 @@ function dateRange(recent, previous) {
   return recent || previous ? `${shortDate(recent)} ← ${shortDate(previous)}` : "";
 }
 
+function renderSummaries(patient) {
+  const unavailable = reportFormat === "abnormal" && (
+    (patient.lab && patient.labAbnormal === undefined) || (patient.ua && patient.uaAbnormal === undefined));
+  $("reportFormatNotice").hidden = !unavailable;
+  $("reportFormatNotice").textContent = unavailable
+    ? "이전 저장 결과는 기존 양식으로 표시합니다. 새 양식을 사용하려면 다시 조회하세요." : "";
+  setTextForm("viewerLab", patient.labDrafts?.[reportFormat]
+    ?? (reportFormat === "abnormal" ? patient.labAbnormal ?? patient.lab : patient.lab));
+  setTextForm("viewerUa", patient.uaDrafts?.[reportFormat]
+    ?? (reportFormat === "abnormal" ? patient.uaAbnormal ?? patient.ua : patient.ua));
+}
+
+function changeReportFormat(format) {
+  const patient = viewerPatients[Number($("patientSelect").value)];
+  const next = format === "abnormal" ? "abnormal" : "legacy";
+  if (next !== reportFormat) {
+    if (patient) {
+      patient.labDrafts ??= {};
+      patient.labDrafts[reportFormat] = $("viewerLab").value;
+      patient.uaDrafts ??= {};
+      patient.uaDrafts[reportFormat] = $("viewerUa").value;
+    }
+    reportFormat = next;
+    if (patient) {
+      renderSummaries(patient);
+      if ($("viewerFinal").value.trim()) generateFinalResult();
+    }
+  }
+  $("reportFormat").value = reportFormat;
+}
+
 function renderPatient(index) {
   const patient = viewerPatients[index];
   if (!patient) return;
@@ -53,8 +85,7 @@ function renderPatient(index) {
   $("viewerPatient").textContent = `${patient.name}${patient.chartNo ? ` (${patient.chartNo})` : ""}`;
   $("viewerLabDates").textContent = dateRange(patient.labRecentDate, patient.labPreviousDate);
   $("viewerUaDates").textContent = dateRange(patient.uaRecentDate, patient.uaPreviousDate);
-  setTextForm("viewerLab", patient.lab);
-  setTextForm("viewerUa", patient.ua);
+  renderSummaries(patient);
   setOptionalForm("viewerSputum", patient.sputum);
   setOptionalForm("viewerStool", patient.stool);
   setOptionalForm("viewerVreCre", patient.vreCre);
@@ -67,6 +98,7 @@ function loadViewerData(data) {
   if (!viewerPatients.length) {
     $("viewerContent").hidden = true;
     $("patientSelect").hidden = true;
+    $("reportFormatNotice").hidden = true;
     $("viewerStatus").textContent = "표시할 결과가 없습니다.";
     return;
   }
@@ -113,10 +145,27 @@ function loadViewerData(data) {
 }
 
 async function loadFromStorage() {
-  const { lastLookupView } = await chrome.storage.local.get("lastLookupView");
-  loadViewerData(lastLookupView);
+  try {
+    const { lastLookupView, reportFormat: savedFormat } = await chrome.storage.local.get({
+      lastLookupView: null, reportFormat: "legacy"
+    });
+    changeReportFormat(savedFormat);
+    loadViewerData(lastLookupView);
+  } catch {
+    $("viewerStatus").textContent = "저장된 결과를 불러오지 못했어요. 창을 다시 열어주세요.";
+  } finally {
+    $("reportFormat").disabled = false;
+  }
 }
 
+$("reportFormat").addEventListener("change", async (event) => {
+  changeReportFormat(event.target.value);
+  try {
+    await chrome.storage.local.set({ reportFormat });
+  } catch {
+    $("viewerStatus").textContent = "정리 방식을 저장하지 못했어요. 이번 창에만 적용됩니다.";
+  }
+});
 $("patientSelect").addEventListener("change", (event) => {
   renderPatient(Number(event.target.value));
 });
@@ -134,6 +183,9 @@ $("copyFinal").addEventListener("click", async () => {
 
 // 새 조회가 들어오면(storage 변경) 라이브로 갱신
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.reportFormat) {
+    changeReportFormat(changes.reportFormat.newValue);
+  }
   if (area === "local" && changes.lastLookupView) {
     loadViewerData(changes.lastLookupView.newValue);
   }

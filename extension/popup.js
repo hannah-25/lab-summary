@@ -206,6 +206,42 @@ $("otherLookupBtn").addEventListener("click", async () => {
 loadLocalDevTools();
 
 // ---------- 혈액/UA 조회 탭 ----------
+let lookupResult = null;
+let lookupFormat = "legacy";
+
+function renderLookupReports() {
+  const reports = (lookupFormat === "abnormal" ? lookupResult?.abnormalReports : null)
+    ?? lookupResult?.reports ?? [];
+  $("lookupOut").textContent = reports.join("\n\n--------------------\n\n");
+}
+
+function setLookupFormat(format) {
+  lookupFormat = format === "abnormal" ? "abnormal" : "legacy";
+  $("reportFormat").value = lookupFormat;
+  if (lookupResult) renderLookupReports();
+}
+
+chrome.storage.local.get({ reportFormat: "legacy" }).then(({ reportFormat }) => {
+  setLookupFormat(reportFormat);
+}).catch(() => {
+  setLookupStatus("저장된 정리 방식을 불러오지 못했어요. 기존 방식을 사용합니다.", "warn");
+}).finally(() => {
+  $("reportFormat").disabled = false;
+});
+$("reportFormat").addEventListener("change", async (event) => {
+  setLookupFormat(event.target.value);
+  try {
+    await chrome.storage.local.set({ reportFormat: lookupFormat });
+  } catch {
+    setLookupStatus("정리 방식을 저장하지 못했어요. 이번 창에만 적용됩니다.", "warn");
+  }
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.reportFormat) {
+    setLookupFormat(changes.reportFormat.newValue);
+  }
+});
+
 function parseNames(text) {
   return [...new Set(
     text.split(/[,\n]/).map((s) => s.trim()).filter(Boolean)
@@ -242,6 +278,7 @@ $("lookupBtn").addEventListener("click", async () => {
   btn.disabled = true;
   btn.textContent = "조회 중…";
   setLookupStatus(`${names.length}명 조회 중… (환자당 몇 초 걸립니다)`, "");
+  lookupResult = null;
   $("lookupOut").textContent = "";
   const reqId = Date.now();
   try {
@@ -267,7 +304,8 @@ $("lookupBtn").addEventListener("click", async () => {
     } else {
       const reports = res.reports || [];
       const failures = res.failures || [];
-      $("lookupOut").textContent = reports.join("\n\n--------------------\n\n");
+      lookupResult = res;
+      renderLookupReports();
       const fail = failures.length ? ` · 검색 실패 ${failures.length}명(${failures.join(", ")})` : "";
       const print = res.srmsPrint;
       const printStatus = print ? ` · SRMS ${print.opened}명 인쇄 진행 (성공 시 검색 창 자동 닫힘)` : "";

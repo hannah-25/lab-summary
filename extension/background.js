@@ -208,13 +208,15 @@ async function runBloodLookup(names, days = 60) {
 
   const rows = uniqueRows(allRows);
   const reports = [];
+  const abnormalReports = [];
   const views = [];
   for (const [, patientRows] of groupByPatient(rows)) {
     reports.push(buildBloodUaReport(patientRows));
+    abnormalReports.push(buildBloodUaReport(patientRows, { format: "abnormal" }));
     views.push(buildPatientView(patientRows));
   }
   console.log(`[LabMonitor] bloodLookup 완료: reports=${reports.length}, failures=${failures.length}`);
-  return { status: "ok", reports, views, failures };
+  return { status: "ok", reports, abnormalReports, views, failures };
 }
 
 // 뷰어(viewer.html)를 독립 팝업 창으로 연다. 이미 열려 있으면 포커스만(데이터는 storage 변경으로 갱신).

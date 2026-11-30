@@ -70,6 +70,8 @@ const IGNORE = new Set([
 const LAB_ORDER = [
   "WBC",
   "CRP (정량)",
+  "Sodium (Na)",
+  "Potassium (K)",
   "Protein, total",
   "Albumin",
   "BUN",
@@ -320,6 +322,23 @@ export function buildBloodSummary(previousRows, recentRows) {
   return wrapItems("Lab 결과", labItems);
 }
 
+export function buildBloodSummaryAbnormal(previousRows, recentRows) {
+  const previous = indexRows(previousRows);
+  const recent = indexRows(recentRows);
+  const high = [], low = [];
+  for (const name of sortByOrder([...recent.lab.keys()], LAB_ORDER)) {
+    const row = recent.lab.get(name);
+    const flag = normalizeFlag(row.flag);
+    const value = normalizeValue(row.result);
+    if (!flag || !value || isPending(row)) continue;
+    const previousValue = normalizeValue(previous.lab.get(name)?.result);
+    const item = `${displayLabel(name, row)} ${value}${previousValue ? `(${previousValue})` : ""}`;
+    (flag === "H" ? high : low).push(item);
+  }
+  return [high.length && `▲ ${high.join("    ")}`, low.length && `▼ ${low.join("    ")}`]
+    .filter(Boolean).join("\n") || "H/L 표시 항목 없음";
+}
+
 export function buildUaSummary(previousRows, recentRows) {
   const previous = indexRows(previousRows);
   const recent = indexRows(recentRows);
@@ -334,6 +353,20 @@ export function buildUaSummary(previousRows, recentRows) {
 
   if (!uaItems.length && uaNames.length > 0) return "UA 결과 : Normal";
   return wrapItems("UA 결과", uaItems);
+}
+
+export function buildUaSummaryCompact(previousRows, recentRows) {
+  const previous = indexRows(previousRows);
+  const recent = indexRows(recentRows);
+  const items = [];
+  for (const name of sortByOrder([...recent.ua.keys()], UA_ORDER)) {
+    const row = recent.ua.get(name);
+    const value = normalizeValue(row.result);
+    if (!value || isPending(row) || !isUaAbnormal(row)) continue;
+    const previousValue = normalizeValue(previous.ua.get(name)?.result);
+    items.push(`${UA_ABBR.get(name) || name} ${value}${previousValue ? `(${previousValue})` : ""}`);
+  }
+  return items.join("    ");
 }
 
 // --- 최근 결과만 (이전 비교 없이) ---

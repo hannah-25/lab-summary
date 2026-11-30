@@ -40,6 +40,13 @@
 
   <!-- 혈액/UA 조회 탭 -->
   <div id="tab-lookup" class="panel">
+    <div class="add-row">
+      <label for="reportFormat">정리 방식</label>
+      <select id="reportFormat" disabled>
+        <option value="legacy">기존 방식</option>
+        <option value="abnormal">▲높음 · ▼낮음 (정상 제외)</option>
+      </select>
+    </div>
     <h2>환자 이름 (여러 명은 쉼표 또는 줄바꿈)</h2>
     <textarea id="lookupNames" rows="3" placeholder="홍길동, 김영희&#10;박철수2"></textarea>
     <div class="add-row">

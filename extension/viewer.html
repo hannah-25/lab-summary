@@ -23,8 +23,14 @@
     <section class="viewer" aria-label="조회 결과">
       <div class="viewer-toolbar">
         <select id="patientSelect" hidden aria-label="환자 선택"></select>
+        <label for="reportFormat">정리 방식</label>
+        <select id="reportFormat" disabled>
+          <option value="legacy">기존 방식</option>
+          <option value="abnormal">▲높음 · ▼낮음 (정상 제외)</option>
+        </select>
         <span id="viewerStatus" class="status"></span>
       </div>
+      <p id="reportFormatNotice" class="status" role="status" hidden></p>
       <div id="viewerContent" class="viewer-content" hidden>
         <div class="patient-banner">
           <strong id="viewerPatient"></strong>

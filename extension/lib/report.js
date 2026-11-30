@@ -1,7 +1,7 @@
 // report.mjs 의 혈액/UA 부분을 이식. (미생물 분기는 감시 기능에서 별도 처리하므로 제외)
 import {
   buildBloodSummary, buildUaSummary, splitRecentAndPrevious,
-  buildBloodSummaryRecent, buildUaSummaryRecent
+  buildBloodSummaryRecent, buildUaSummaryRecent, buildBloodSummaryAbnormal, buildUaSummaryCompact
 } from "./rules.js";
 import { classifyRows, microItems } from "./classify.js";
 
@@ -32,8 +32,25 @@ function withDateLine(label, split, summary) {
   return `${label} 검사일 : ${split.recentDate || "-"} <- ${split.previousDate || "-"}\n${summary}`;
 }
 
+function withCompactDateLine(label, split, summary) {
+  if (!summary) return "";
+  const shortDate = (date) => date ? `${Number(date.slice(4, 6))}/${Number(date.slice(6, 8))}` : "";
+  const date = shortDate(split.recentDate);
+  const previous = shortDate(split.previousDate);
+  return `${date}${previous ? `(${previous})` : ""}${date ? " " : ""}${label}\n${summary}`;
+}
+
+function abnormalBloodSection(blood) {
+  return blood.recentRows.length ? withCompactDateLine("Lab", blood,
+    buildBloodSummaryAbnormal(blood.previousRows, blood.recentRows)) : "";
+}
+
+function compactUaSection(urine) {
+  return withCompactDateLine("UA", urine, buildUaSummaryCompact(urine.previousRows, urine.recentRows));
+}
+
 // 환자 1명의 혈액/UA 텍스트 요약.
-export function buildBloodUaReport(rows) {
+export function buildBloodUaReport(rows, { format = "legacy" } = {}) {
   const groups = classifyRows(rows);
   const identity = rows.find((row) => row.patientName || row.patientJno) ?? {};
   const title = [identity.patientName, identity.chartNo && `(${identity.chartNo})`]
@@ -43,8 +60,10 @@ export function buildBloodUaReport(rows) {
   const sections = [title || "환자 미확인"];
   const blood = splitRecentAndPrevious(groups.blood);
   const urine = splitRecentAndPrevious(groups.urine);
-  sections.push(withDateLine("혈액", blood, buildBloodSummary(blood.previousRows, blood.recentRows)));
-  sections.push(withDateLine("UA", urine, buildUaSummary(urine.previousRows, urine.recentRows)));
+  sections.push(format === "abnormal" ? abnormalBloodSection(blood)
+    : withDateLine("혈액", blood, buildBloodSummary(blood.previousRows, blood.recentRows)));
+  sections.push(format === "abnormal" ? compactUaSection(urine)
+    : withDateLine("UA", urine, buildUaSummary(urine.previousRows, urine.recentRows)));
   if (groups.unclassified.length) {
     sections.push(`미분류 : ${groups.unclassified.map((row) => `${row.name}: ${row.result}`).join("    ")}`);
   }
@@ -87,7 +106,9 @@ export function buildPatientView(rows, { includeOtherDates = false, otherMaxDate
     uaRecentDate: urine.recentDate,
     uaPreviousDate: urine.previousDate,
     lab:groups.blood.length ? buildBloodSummary(blood.previousRows, blood.recentRows) : "",
+    labAbnormal: abnormalBloodSection(blood),
     ua: groups.urine.length ? buildUaSummary(urine.previousRows, urine.recentRows) : "",
+    uaAbnormal: compactUaSection(urine),
     labRecent: groups.blood.length ? buildBloodSummaryRecent(blood.recentRows) : "",
     uaRecent: groups.urine.length ? buildUaSummaryRecent(urine.recentRows) : "",
     sputum: microItems(groups.sputum, { maxDates: otherMaxDates }),
